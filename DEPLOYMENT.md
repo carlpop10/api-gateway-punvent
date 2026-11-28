@@ -1,5 +1,12 @@
 # Despliegue productivo
 
+## Politica de ramas
+
+- Los cambios se preparan en `staging`; un `push` a esa rama no despliega.
+- Un Pull Request hacia `main` solo compila y ejecuta pruebas.
+- El despliegue productivo se ejecuta unicamente por un `push` a `main`,
+  normalmente al aceptar el Pull Request.
+
 El flujo `.github/workflows/deploy-production.yml` compila con Java 25 y publica
 dos imagenes inmutables en GHCR: `api-gateway-punvent` y `punvent-nginx`.
 Tambien genera el archivo productivo desde GitHub Actions y lo copia por SCP.
