@@ -1,0 +1,12 @@
+# /healthz y la comprobacion del certificado no consumen la cuota de solicitudes.
+map $uri $punvent_rate_limit_key {
+    default  $binary_remote_addr;
+    /healthz "";
+    ~^/\.well-known/acme-challenge/ "";
+}
+
+limit_req_zone $punvent_rate_limit_key zone=punvent_per_client:10m rate=${WAF_RATE_LIMIT};
+limit_req zone=punvent_per_client burst=${WAF_RATE_BURST} nodelay;
+limit_req_dry_run ${WAF_RATE_LIMIT_DRY_RUN};
+limit_req_status 429;
+limit_req_log_level warn;

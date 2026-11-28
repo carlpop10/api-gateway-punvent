@@ -28,6 +28,7 @@ Thumbs.db
 # Environment and local config
 .env
 .env.*
+!.env.production.example
 application-local.yml
 application-local.yaml
 

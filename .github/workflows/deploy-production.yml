@@ -1,0 +1,143 @@
+name: Construir y desplegar produccion
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: api-gateway-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REGISTRY: ghcr.io
+      IMAGE_NAME: ${{ github.repository }}
+      NGINX_IMAGE_NAME: ${{ github.repository_owner }}/punvent-nginx
+      IMAGE_TAG: sha-${{ github.sha }}
+      VM_HOST: ${{ vars.VM_HOST }}
+      VM_USER: ${{ vars.VM_USER }}
+      VM_SSH_PORT: ${{ vars.VM_SSH_PORT || '22' }}
+      VM_DEPLOY_ROOT: ${{ vars.VM_DEPLOY_ROOT || '/opt/punvent' }}
+      RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v7
+
+      - name: Configurar Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Compilar y ejecutar pruebas
+        run: mvn --batch-mode --no-transfer-progress verify
+
+      - name: Generar variables productivas
+        shell: bash
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          JWT_ISSUER: ${{ vars.JWT_ISSUER || 'punvent-service' }}
+          JWT_AUDIENCE: ${{ vars.JWT_AUDIENCE || 'punvent-api' }}
+          PUNVENT_SERVICE_URL: ${{ vars.PUNVENT_SERVICE_URL || 'http://punvent-service:3031' }}
+          PUNVENT_WEBSOCKET_URL: ${{ vars.PUNVENT_WEBSOCKET_URL || 'ws://punvent-service:3031' }}
+        run: bash deployment/render-production-env.sh "$RUNTIME_ENV_FILE"
+
+      - name: Construir y publicar imagen inmutable en GHCR
+        shell: bash
+        env:
+          GHCR_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image_ref="${REGISTRY}/${IMAGE_NAME,,}"
+          printf '%s' "$GHCR_PUSH_TOKEN" | docker login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          docker build --pull \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${image_ref}:${IMAGE_TAG}" \
+            --tag "${image_ref}:production" \
+            .
+          docker push "${image_ref}:${IMAGE_TAG}"
+
+          nginx_image_ref="${REGISTRY}/${NGINX_IMAGE_NAME,,}"
+          docker build --pull \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${nginx_image_ref}:${IMAGE_TAG}" \
+            --tag "${nginx_image_ref}:production" \
+            deployment/nginx-gateway
+          docker push "${nginx_image_ref}:${IMAGE_TAG}"
+
+      - name: Configurar acceso SSH
+        shell: bash
+        env:
+          VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          VM_SSH_KNOWN_HOSTS: ${{ secrets.VM_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$VM_HOST"
+          test -n "$VM_USER"
+          [[ "$VM_SSH_PORT" =~ ^[0-9]+$ ]]
+          [[ "$VM_DEPLOY_ROOT" =~ ^/[A-Za-z0-9._/-]+$ ]]
+          test -n "$VM_SSH_PRIVATE_KEY"
+          test -n "$VM_SSH_KNOWN_HOSTS"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VM_SSH_PRIVATE_KEY" | tr -d '\r' > "$HOME/.ssh/punvent_deploy"
+          printf '%s\n' "$VM_SSH_KNOWN_HOSTS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/punvent_deploy" "$HOME/.ssh/known_hosts"
+
+      - name: Instalar configuracion en la VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="${VM_USER}@${VM_HOST}"
+          remote_env="/tmp/api-gateway.production.env.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          remote_script="/tmp/deploy-service.sh.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          remote_compose="/tmp/compose.yaml.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          remote_compose_production="/tmp/compose.production.yaml.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
+          ssh_options=(-i "$HOME/.ssh/punvent_deploy" -p "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          scp_options=(-i "$HOME/.ssh/punvent_deploy" -P "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          scp "${scp_options[@]}" "$RUNTIME_ENV_FILE" "${target}:${remote_env}"
+          scp "${scp_options[@]}" deployment/deploy-service.sh "${target}:${remote_script}"
+          scp "${scp_options[@]}" deployment/stack/compose.yaml "${target}:${remote_compose}"
+          scp "${scp_options[@]}" deployment/stack/compose.production.yaml "${target}:${remote_compose_production}"
+          ssh "${ssh_options[@]}" "$target" \
+            "mkdir -p '${VM_DEPLOY_ROOT}/config' '${VM_DEPLOY_ROOT}/scripts' && \
+             install -m 600 '${remote_env}' '${VM_DEPLOY_ROOT}/config/api-gateway.production.env' && \
+             install -m 700 '${remote_script}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' && \
+             install -m 644 '${remote_compose}' '${VM_DEPLOY_ROOT}/compose.yaml' && \
+             install -m 644 '${remote_compose_production}' '${VM_DEPLOY_ROOT}/compose.production.yaml' && \
+             rm -f '${remote_env}' '${remote_script}' '${remote_compose}' '${remote_compose_production}'"
+
+      - name: Desplegar API Gateway
+        shell: bash
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GHCR_PULL_TOKEN"
+          target="${VM_USER}@${VM_HOST}"
+          ssh_options=(-i "$HOME/.ssh/punvent_deploy" -p "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          printf '%s' "$GHCR_PULL_TOKEN" | ssh "${ssh_options[@]}" "$target" \
+            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' api-gateway '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
+
+          printf '%s' "$GHCR_PULL_TOKEN" | ssh "${ssh_options[@]}" "$target" \
+            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' nginx '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
+
+      - name: Marcar como ultima imagen productiva saludable
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_ref="${REGISTRY}/${IMAGE_NAME,,}"
+          docker push "${image_ref}:production"
+          nginx_image_ref="${REGISTRY}/${NGINX_IMAGE_NAME,,}"
+          docker push "${nginx_image_ref}:production"

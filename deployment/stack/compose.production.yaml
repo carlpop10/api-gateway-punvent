@@ -1,0 +1,30 @@
+services:
+  punvent-service:
+    image: ghcr.io/${GHCR_NAMESPACE:-carlpop10}/punvent-service:${PUNVENT_SERVICE_IMAGE_TAG:-production}
+    pull_policy: always
+    env_file:
+      - path: ./config/punvent-service.production.env
+        required: false
+  api-gateway:
+    image: ghcr.io/${GHCR_NAMESPACE:-carlpop10}/api-gateway-punvent:${API_GATEWAY_IMAGE_TAG:-production}
+    pull_policy: always
+    env_file:
+      - path: ./config/api-gateway.production.env
+        required: false
+  nginx:
+    image: ghcr.io/${GHCR_NAMESPACE:-carlpop10}/punvent-nginx:${NGINX_IMAGE_TAG:-production}
+    pull_policy: always
+    environment:
+      NGINX_ALWAYS_TLS_REDIRECT: "on"
+      SSL_REDIRECT_PORT: "443"
+      SSL_CERT_FILE: /etc/nginx/tls/tls.crt
+      SSL_CERT_KEY_FILE: /etc/nginx/tls/tls.key
+    volumes:
+      - type: bind
+        source: ${NGINX_TLS_DIRECTORY:?NGINX_TLS_DIRECTORY is required in production}
+        target: /etc/nginx/tls
+        read_only: true
+      - type: bind
+        source: ${CERTBOT_WEBROOT_DIRECTORY:?CERTBOT_WEBROOT_DIRECTORY is required in production}
+        target: /var/www/certbot
+        read_only: true

@@ -1,0 +1,71 @@
+name: punvent-backend
+
+services:
+  punvent-service:
+    image: punvent-service:${BACKEND_IMAGE_TAG:-local}
+    container_name: punvent-service
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: ${PUNVENT_SERVICE_MEMORY_LIMIT:-3g}
+    environment:
+      JAVA_TOOL_OPTIONS: ${PUNVENT_SERVICE_JAVA_OPTIONS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
+      FIREBASE_CREDENTIALS_RESOURCE: file:/run/secrets/firebase-admin.json
+    volumes:
+      - type: bind
+        source: ${FIREBASE_CREDENTIALS_PATH:?FIREBASE_CREDENTIALS_PATH is required}
+        target: /run/secrets/firebase-admin.json
+        read_only: true
+    expose:
+      - "3031"
+    networks:
+      - punvent-network
+
+  api-gateway:
+    image: punvent-api-gateway:${BACKEND_IMAGE_TAG:-local}
+    container_name: punvent-api-gateway
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: ${API_GATEWAY_MEMORY_LIMIT:-1g}
+    depends_on:
+      punvent-service:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: ${API_GATEWAY_JAVA_OPTIONS:--XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError}
+      PUNVENT_SERVICE_URL: http://punvent-service:3031
+      PUNVENT_WEBSOCKET_URL: ws://punvent-service:3031
+    expose:
+      - "8081"
+    networks:
+      - punvent-network
+
+  nginx:
+    image: punvent-nginx:${BACKEND_IMAGE_TAG:-local}
+    container_name: punvent-nginx
+    restart: unless-stopped
+    mem_limit: ${NGINX_MEMORY_LIMIT:-768m}
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    environment:
+      BACKEND: http://api-gateway:8081
+      SERVER_NAME: ${API_SERVER_NAME:-localhost}
+      SERVER_HEADER: ""
+      MODSEC_RULE_ENGINE: ${WAF_MODE:-On}
+      BLOCKING_PARANOIA: ${WAF_BLOCKING_PARANOIA:-1}
+      DETECTION_PARANOIA: ${WAF_DETECTION_PARANOIA:-1}
+      ALLOWED_METHODS: "GET HEAD POST OPTIONS PUT PATCH DELETE"
+      CORS_HEADER_403_ALLOW_METHODS: "GET, HEAD, POST, OPTIONS, PUT, PATCH, DELETE"
+      MODSEC_REQ_BODY_LIMIT: ${WAF_REQUEST_BODY_LIMIT:-20971520}
+      MODSEC_REQ_BODY_NOFILES_LIMIT: ${WAF_JSON_BODY_LIMIT:-2097152}
+      WAF_RATE_LIMIT: ${WAF_RATE_LIMIT:-60r/s}
+      WAF_RATE_BURST: ${WAF_RATE_BURST:-120}
+      WAF_RATE_LIMIT_DRY_RUN: ${WAF_RATE_LIMIT_DRY_RUN:-off}
+    ports:
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${NGINX_HTTP_PORT:-80}:8080"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${NGINX_HTTPS_PORT:-443}:8443"
+    networks:
+      - punvent-network
+
+networks:
+  punvent-network:
+    driver: bridge
