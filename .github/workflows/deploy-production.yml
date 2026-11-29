@@ -3,7 +3,8 @@ name: Construir y desplegar produccion
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -26,7 +27,6 @@ jobs:
       VM_USER: ${{ vars.VM_USER }}
       VM_SSH_PORT: ${{ vars.VM_SSH_PORT || '22' }}
       VM_DEPLOY_ROOT: ${{ vars.VM_DEPLOY_ROOT || '/opt/punvent' }}
-      RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
 
     steps:
       - name: Descargar codigo
@@ -43,8 +43,10 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress verify
 
       - name: Generar variables productivas
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
+          RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JWT_ISSUER: ${{ vars.JWT_ISSUER || 'punvent-service' }}
           JWT_AUDIENCE: ${{ vars.JWT_AUDIENCE || 'punvent-api' }}
@@ -53,6 +55,7 @@ jobs:
         run: bash deployment/render-production-env.sh "$RUNTIME_ENV_FILE"
 
       - name: Construir y publicar imagen inmutable en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GHCR_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -78,6 +81,7 @@ jobs:
           docker push "${nginx_image_ref}:${IMAGE_TAG}"
 
       - name: Configurar acceso SSH
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           VM_SSH_PRIVATE_KEY: ${{ secrets.VM_SSH_PRIVATE_KEY }}
@@ -96,7 +100,10 @@ jobs:
           chmod 600 "$HOME/.ssh/punvent_deploy" "$HOME/.ssh/known_hosts"
 
       - name: Instalar configuracion en la VM
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
+        env:
+          RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
         run: |
           set -euo pipefail
           target="${VM_USER}@${VM_HOST}"
@@ -119,6 +126,7 @@ jobs:
              rm -f '${remote_env}' '${remote_script}' '${remote_compose}' '${remote_compose_production}'"
 
       - name: Desplegar API Gateway
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,6 +142,7 @@ jobs:
             "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' nginx '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
 
       - name: Marcar como ultima imagen productiva saludable
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail

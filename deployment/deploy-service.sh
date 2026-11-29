@@ -21,7 +21,7 @@ if [[ ! "$deploy_root" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
   exit 2
 fi
 
-if [[ ! "$registry_username" =~ ^[A-Za-z0-9_-][A-Za-z0-9_\[\]-]*$ ]]; then
+if [[ ! "$registry_username" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]; then
   echo "Usuario de GHCR invalido" >&2
   exit 2
 fi
