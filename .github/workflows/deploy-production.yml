@@ -27,7 +27,6 @@ jobs:
       VM_USER: ${{ vars.VM_USER }}
       VM_SSH_PORT: ${{ vars.VM_SSH_PORT || '22' }}
       VM_DEPLOY_ROOT: ${{ vars.VM_DEPLOY_ROOT || '/opt/punvent' }}
-      RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
 
     steps:
       - name: Descargar codigo
@@ -47,6 +46,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
+          RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JWT_ISSUER: ${{ vars.JWT_ISSUER || 'punvent-service' }}
           JWT_AUDIENCE: ${{ vars.JWT_AUDIENCE || 'punvent-api' }}
@@ -102,6 +102,8 @@ jobs:
       - name: Instalar configuracion en la VM
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
+        env:
+          RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
         run: |
           set -euo pipefail
           target="${VM_USER}@${VM_HOST}"
