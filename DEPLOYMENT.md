@@ -14,9 +14,11 @@ Primero llega a `/tmp` y a continuacion se instala con
 permiso `600` en `/opt/punvent/config/api-gateway.production.env`. Docker
 Compose utiliza esta ultima ruta, no la temporal.
 
-Este repositorio tambien conserva en `deployment/stack` la definicion de los
-tres contenedores. El flujo instala esos archivos en `/opt/punvent`, despliega
-el API Gateway y despues NGINX/WAF.
+La definicion compartida de los tres contenedores pertenece al repositorio
+`punvent-infrastructure`. Su flujo instala `compose.yaml` y
+`compose.production.yaml` en `/opt/punvent`. Este repositorio instala solamente
+la configuracion propia del API Gateway y el guion de despliegue; despues
+despliega el API Gateway y NGINX/WAF.
 
 La etiqueta `production` solo se actualiza despues de que el contenedor supera
 la comprobacion de salud.
@@ -56,6 +58,7 @@ La VM debe tener Docker Compose 2.24 o posterior, acceso de lectura a GHCR y los
 
 ## Primer despliegue
 
-1. Desplegar primero `punvent-service` para que el servicio interno este sano.
-2. Ejecutar despues este flujo; desplegara API Gateway y NGINX/WAF.
-3. Las ejecuciones posteriores de ambos repositorios son independientes.
+1. Instalar primero `punvent-infrastructure` para provisionar los Compose.
+2. Desplegar `punvent-service` para que el servicio interno este sano.
+3. Ejecutar despues este flujo; desplegara API Gateway y NGINX/WAF.
+4. Las ejecuciones posteriores de las aplicaciones son independientes.

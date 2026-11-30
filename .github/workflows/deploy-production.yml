@@ -99,7 +99,7 @@ jobs:
           printf '%s\n' "$VM_SSH_KNOWN_HOSTS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/punvent_deploy" "$HOME/.ssh/known_hosts"
 
-      - name: Instalar configuracion en la VM
+      - name: Instalar configuracion del API Gateway en la VM
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
@@ -109,21 +109,22 @@ jobs:
           target="${VM_USER}@${VM_HOST}"
           remote_env="/tmp/api-gateway.production.env.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           remote_script="/tmp/deploy-service.sh.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
-          remote_compose="/tmp/compose.yaml.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
-          remote_compose_production="/tmp/compose.production.yaml.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
           ssh_options=(-i "$HOME/.ssh/punvent_deploy" -p "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           scp_options=(-i "$HOME/.ssh/punvent_deploy" -P "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+
+          ssh "${ssh_options[@]}" "$target" \
+            "test -s '${VM_DEPLOY_ROOT}/compose.yaml' || \
+               { echo 'Falta ${VM_DEPLOY_ROOT}/compose.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }; \
+             test -s '${VM_DEPLOY_ROOT}/compose.production.yaml' || \
+               { echo 'Falta ${VM_DEPLOY_ROOT}/compose.production.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }"
+
           scp "${scp_options[@]}" "$RUNTIME_ENV_FILE" "${target}:${remote_env}"
           scp "${scp_options[@]}" deployment/deploy-service.sh "${target}:${remote_script}"
-          scp "${scp_options[@]}" deployment/stack/compose.yaml "${target}:${remote_compose}"
-          scp "${scp_options[@]}" deployment/stack/compose.production.yaml "${target}:${remote_compose_production}"
           ssh "${ssh_options[@]}" "$target" \
             "mkdir -p '${VM_DEPLOY_ROOT}/config' '${VM_DEPLOY_ROOT}/scripts' && \
              install -m 600 '${remote_env}' '${VM_DEPLOY_ROOT}/config/api-gateway.production.env' && \
              install -m 700 '${remote_script}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' && \
-             install -m 644 '${remote_compose}' '${VM_DEPLOY_ROOT}/compose.yaml' && \
-             install -m 644 '${remote_compose_production}' '${VM_DEPLOY_ROOT}/compose.production.yaml' && \
-             rm -f '${remote_env}' '${remote_script}' '${remote_compose}' '${remote_compose_production}'"
+             rm -f '${remote_env}' '${remote_script}'"
 
       - name: Desplegar API Gateway
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
