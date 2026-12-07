@@ -11,12 +11,12 @@ El flujo `.github/workflows/deploy-production.yml` compila con Java 25 y publica
 dos imagenes inmutables en GHCR: `api-gateway-punvent` y `punvent-nginx`.
 Tambien genera el archivo productivo desde GitHub Actions y lo copia por SCP.
 Primero llega a `/tmp` y a continuacion se instala con
-permiso `600` en `/opt/punvent/config/api-gateway.production.env`. Docker
+permiso `600` en `/opt/punvent/stack/config/api-gateway.production.env`. Docker
 Compose utiliza esta ultima ruta, no la temporal.
 
 La definicion compartida de los tres contenedores pertenece al repositorio
 `punvent-infrastructure`. Su flujo instala `compose.yaml` y
-`compose.production.yaml` en `/opt/punvent`. Este repositorio instala solamente
+`compose.production.yaml` en `/opt/punvent/stack`. Este repositorio instala solamente
 la configuracion propia del API Gateway y el guion de despliegue; despues
 despliega el API Gateway y NGINX/WAF.
 
@@ -25,7 +25,7 @@ la comprobacion de salud.
 
 ## Secrets del repositorio
 
-- `JWT_SECRET`: debe coincidir con el configurado en `punvent-service`.
+- `JWT_SECRET`: compatibilidad temporal exclusiva del portal de clientes en rutas de suscripción.
 - `VM_SSH_PRIVATE_KEY`: llave privada exclusiva del usuario de despliegue.
 - `VM_SSH_KNOWN_HOSTS`: huella SSH verificada de la VM.
 
@@ -47,18 +47,20 @@ Opcionales:
 
 - `VM_SSH_PORT` (por defecto `22`)
 - `VM_DEPLOY_ROOT` (por defecto `/opt/punvent`)
-- `JWT_ISSUER` (por defecto `punvent-service`)
-- `JWT_AUDIENCE` (por defecto `punvent-api`)
+- `KEYCLOAK_ISSUER_URI`
+- `KEYCLOAK_JWK_SET_URI`
+- `KEYCLOAK_GATEWAY_AUDIENCE` (por defecto `api-gateway-punvent`)
+- `JWT_ISSUER`, `JWT_AUDIENCE` (compatibilidad temporal del portal)
 - `PUNVENT_SERVICE_URL` (por defecto `http://punvent-service:3031`)
 - `PUNVENT_WEBSOCKET_URL` (por defecto `ws://punvent-service:3031`)
 
 La VM debe tener Docker Compose 2.24 o posterior, acceso de lectura a GHCR y los archivos
-`/opt/punvent/compose.yaml`, `/opt/punvent/compose.production.yaml` y
-`/opt/punvent/config/compose.production.env`.
+`/opt/punvent/stack/compose.yaml`, `/opt/punvent/stack/compose.production.yaml` y
+`/opt/punvent/stack/config/compose.production.env`.
 
 ## Primer despliegue
 
-1. Instalar primero `punvent-infrastructure` para provisionar los Compose.
-2. Desplegar `punvent-service` para que el servicio interno este sano.
-3. Ejecutar despues este flujo; desplegara API Gateway y NGINX/WAF.
-4. Las ejecuciones posteriores de las aplicaciones son independientes.
+1. Aprovisionar Keycloak mediante el flujo manual de `punvent-infrastructure`.
+2. Instalar el `stack` desde `punvent-infrastructure`.
+3. Desplegar `punvent-service`.
+4. Ejecutar este flujo para desplegar API Gateway y NGINX/WAF.

@@ -102,3 +102,65 @@ server {
 
     include includes/location_common.conf;
 }
+
+# Keycloak comparte la terminacion TLS, pero conserva un servidor virtual y
+# un upstream independientes del API de negocio.
+server {
+    listen ${PORT};
+    server_name ${KEYCLOAK_SERVER_NAME};
+
+    location ^~ /.well-known/acme-challenge/ {
+        modsecurity off;
+        access_log off;
+        default_type text/plain;
+        root /var/www/certbot;
+        try_files $uri =404;
+    }
+
+    location / {
+        if ($redirect_to_tls = on) {
+            return 301 https://$host:${SSL_REDIRECT_PORT}$request_uri;
+        }
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass ${KEYCLOAK_BACKEND};
+    }
+}
+
+server {
+    listen ${SSL_PORT} ssl;
+    HTTP3_CONFIG
+    server_name ${KEYCLOAK_SERVER_NAME};
+
+    ssl_certificate ${SSL_CERT_FILE};
+    ssl_certificate_key ${SSL_CERT_KEY_FILE};
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:MozSSL:10m;
+    ssl_session_tickets off;
+    ssl_dhparam /etc/ssl/certs/dhparam-${SSL_DH_BITS}.pem;
+    ssl_protocols ${SSL_PROTOCOLS};
+    ssl_ciphers ${SSL_CIPHERS};
+    ssl_prefer_server_ciphers ${SSL_PREFER_CIPHERS};
+
+    location ^~ /.well-known/acme-challenge/ {
+        modsecurity off;
+        access_log off;
+        default_type text/plain;
+        root /var/www/certbot;
+        try_files $uri =404;
+    }
+
+    location / {
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port 443;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass ${KEYCLOAK_BACKEND};
+    }
+}
