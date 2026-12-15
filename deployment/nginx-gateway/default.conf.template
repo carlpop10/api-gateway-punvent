@@ -54,7 +54,9 @@ server {
         }
 
         include includes/cors.conf;
-        include includes/proxy_backend.conf;
+        include includes/proxy_backend_dynamic.conf;
+        set $punvent_backend "${BACKEND}";
+        proxy_pass $punvent_backend;
         index index.html index.htm;
         root /usr/share/nginx/html;
     }
@@ -95,7 +97,9 @@ server {
     location / {
         client_max_body_size 0;
         include includes/cors.conf;
-        include includes/proxy_backend.conf;
+        include includes/proxy_backend_dynamic.conf;
+        set $punvent_backend "${BACKEND}";
+        proxy_pass $punvent_backend;
         index index.html index.htm;
         root /usr/share/nginx/html;
     }
@@ -121,13 +125,20 @@ server {
         if ($redirect_to_tls = on) {
             return 301 https://$host:${SSL_REDIRECT_PORT}$request_uri;
         }
+        # En desarrollo se conserva HTTP. En produccion la condicion anterior
+        # redirige a HTTPS antes de que la solicitud llegue a Keycloak.
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header X-Forwarded-Port 443;
-        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_pass ${KEYCLOAK_BACKEND};
+        proxy_http_version 1.1;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        proxy_redirect off;
+        set $keycloak_backend "${KEYCLOAK_BACKEND}";
+        proxy_pass $keycloak_backend;
     }
 }
 
@@ -161,6 +172,11 @@ server {
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_pass ${KEYCLOAK_BACKEND};
+        proxy_http_version 1.1;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 60s;
+        proxy_redirect off;
+        set $keycloak_backend "${KEYCLOAK_BACKEND}";
+        proxy_pass $keycloak_backend;
     }
 }
