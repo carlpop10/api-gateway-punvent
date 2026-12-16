@@ -47,6 +47,9 @@ jobs:
         shell: bash
         env:
           RUNTIME_ENV_FILE: ${{ runner.temp }}/api-gateway.production.env
+          KEYCLOAK_ISSUER_URI: ${{ vars.KEYCLOAK_ISSUER_URI || 'https://auth-punvent.adnectia.com/realms/punvent-prod' }}
+          KEYCLOAK_JWK_SET_URI: ${{ vars.KEYCLOAK_JWK_SET_URI || 'http://keycloak:8080/realms/punvent-prod/protocol/openid-connect/certs' }}
+          KEYCLOAK_GATEWAY_AUDIENCE: ${{ vars.KEYCLOAK_GATEWAY_AUDIENCE || 'api-gateway-punvent' }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JWT_ISSUER: ${{ vars.JWT_ISSUER || 'punvent-service' }}
           JWT_AUDIENCE: ${{ vars.JWT_AUDIENCE || 'punvent-api' }}
@@ -113,17 +116,17 @@ jobs:
           scp_options=(-i "$HOME/.ssh/punvent_deploy" -P "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
 
           ssh "${ssh_options[@]}" "$target" \
-            "test -s '${VM_DEPLOY_ROOT}/compose.yaml' || \
-               { echo 'Falta ${VM_DEPLOY_ROOT}/compose.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }; \
-             test -s '${VM_DEPLOY_ROOT}/compose.production.yaml' || \
-               { echo 'Falta ${VM_DEPLOY_ROOT}/compose.production.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }"
+            "test -s '${VM_DEPLOY_ROOT}/stack/compose.yaml' || \
+               { echo 'Falta ${VM_DEPLOY_ROOT}/stack/compose.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }; \
+             test -s '${VM_DEPLOY_ROOT}/stack/compose.production.yaml' || \
+               { echo 'Falta ${VM_DEPLOY_ROOT}/stack/compose.production.yaml; despliega primero punvent-infrastructure' >&2; exit 1; }"
 
           scp "${scp_options[@]}" "$RUNTIME_ENV_FILE" "${target}:${remote_env}"
           scp "${scp_options[@]}" deployment/deploy-service.sh "${target}:${remote_script}"
           ssh "${ssh_options[@]}" "$target" \
-            "mkdir -p '${VM_DEPLOY_ROOT}/config' '${VM_DEPLOY_ROOT}/scripts' && \
-             install -m 600 '${remote_env}' '${VM_DEPLOY_ROOT}/config/api-gateway.production.env' && \
-             install -m 700 '${remote_script}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' && \
+            "mkdir -p '${VM_DEPLOY_ROOT}/stack/config' '${VM_DEPLOY_ROOT}/stack/scripts' && \
+             install -m 600 '${remote_env}' '${VM_DEPLOY_ROOT}/stack/config/api-gateway.production.env' && \
+             install -m 700 '${remote_script}' '${VM_DEPLOY_ROOT}/stack/scripts/deploy-service.sh' && \
              rm -f '${remote_env}' '${remote_script}'"
 
       - name: Desplegar API Gateway
@@ -137,10 +140,10 @@ jobs:
           target="${VM_USER}@${VM_HOST}"
           ssh_options=(-i "$HOME/.ssh/punvent_deploy" -p "$VM_SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           printf '%s' "$GHCR_PULL_TOKEN" | ssh "${ssh_options[@]}" "$target" \
-            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' api-gateway '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
+            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/stack/scripts/deploy-service.sh' api-gateway '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
 
           printf '%s' "$GHCR_PULL_TOKEN" | ssh "${ssh_options[@]}" "$target" \
-            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/scripts/deploy-service.sh' nginx '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
+            "PUNVENT_DEPLOY_ROOT='${VM_DEPLOY_ROOT}' '${VM_DEPLOY_ROOT}/stack/scripts/deploy-service.sh' nginx '${IMAGE_TAG}' '${GITHUB_ACTOR}'"
 
       - name: Marcar como ultima imagen productiva saludable
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -4,6 +4,9 @@ set -Eeuo pipefail
 output_file="${1:?Indica la ruta del archivo de salida}"
 
 required=(
+  KEYCLOAK_ISSUER_URI
+  KEYCLOAK_JWK_SET_URI
+  KEYCLOAK_GATEWAY_AUDIENCE
   JWT_SECRET
   JWT_ISSUER
   JWT_AUDIENCE
@@ -47,6 +50,9 @@ trap 'rm -f "$temporary_file"' EXIT
 
 {
   write_env SPRING_PROFILES_ACTIVE production
+  write_env KEYCLOAK_ISSUER_URI "$KEYCLOAK_ISSUER_URI"
+  write_env KEYCLOAK_JWK_SET_URI "$KEYCLOAK_JWK_SET_URI"
+  write_env KEYCLOAK_GATEWAY_AUDIENCE "$KEYCLOAK_GATEWAY_AUDIENCE"
   write_env JWT_SECRET "$JWT_SECRET"
   write_env JWT_ISSUER "$JWT_ISSUER"
   write_env JWT_AUDIENCE "$JWT_AUDIENCE"

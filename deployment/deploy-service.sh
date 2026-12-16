@@ -5,6 +5,7 @@ service="${1:-}"
 image_tag="${2:-}"
 registry_username="${3:-}"
 deploy_root="${PUNVENT_DEPLOY_ROOT:-/opt/punvent}"
+stack_root="${deploy_root}/stack"
 
 if [[ "$service" != "api-gateway" && "$service" != "punvent-service" && "$service" != "nginx" ]]; then
   echo "Servicio no permitido: ${service}" >&2
@@ -26,7 +27,7 @@ if [[ ! "$registry_username" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]; then
   exit 2
 fi
 
-cd "$deploy_root"
+cd "$stack_root"
 
 compose_env="./config/compose.production.env"
 case "$service" in
@@ -52,7 +53,7 @@ command -v docker >/dev/null || { echo "Docker no esta instalado" >&2; exit 1; }
 command -v flock >/dev/null || { echo "flock no esta instalado" >&2; exit 1; }
 command -v mktemp >/dev/null || { echo "mktemp no esta instalado" >&2; exit 1; }
 
-exec 9>"${deploy_root}/.deploy.lock"
+exec 9>"${stack_root}/.deploy.lock"
 flock -w 900 9 || { echo "Otro despliegue conserva el bloqueo" >&2; exit 1; }
 
 docker_config="$(mktemp -d /tmp/punvent-docker-auth.XXXXXX)"

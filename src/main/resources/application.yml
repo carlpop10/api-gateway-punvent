@@ -35,6 +35,10 @@ management:
         include: health,info
 app:
   auth:
-    jwt-secret: ${JWT_SECRET}
-    issuer: ${JWT_ISSUER:punvent-service}
-    audience: ${JWT_AUDIENCE:punvent-api}
+    issuer-uri: ${KEYCLOAK_ISSUER_URI:http://auth-punvent.localhost/realms/punvent-prod}
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://auth-punvent.localhost/realms/punvent-prod/protocol/openid-connect/certs}
+    audience: ${KEYCLOAK_GATEWAY_AUDIENCE:api-gateway-punvent}
+    legacy:
+      jwt-secret: ${JWT_SECRET}
+      issuer: ${JWT_ISSUER:punvent-service}
+      audience: ${JWT_AUDIENCE:punvent-api}
