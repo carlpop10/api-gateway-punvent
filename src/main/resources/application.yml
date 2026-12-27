@@ -19,6 +19,33 @@ spring:
               uri: ${PUNVENT_WEBSOCKET_URL:ws://localhost:3031}
               predicates:
                 - Path=/ws/inventory-events
+            - id: punvent-catalogs
+              uri: ${PUNVENT_CATALOGS_URL:http://localhost:3032}
+              predicates:
+                - >-
+                  Path=/api/v1/catalogs/**,
+                  /api/v1/companies/{companyId}/products/**,
+                  /api/v1/companies/{companyId}/imports/products/**,
+                  /api/v1/companies/{companyId}/imports/services/**,
+                  /api/v1/companies/{companyId}/users/**,
+                  /api/v1/companies/{companyId}/roles/**,
+                  /api/v1/companies/{companyId}/catalogs/**,
+                  /api/v1/companies/{companyId}/catalog-options/**,
+                  /api/v1/companies/{companyId}/taxes/**,
+                  /api/v1/companies/{companyId}/suppliers/**,
+                  /api/v1/companies/{companyId}/fiscal-issuers/**,
+                  /api/v1/companies/{companyId}/printer-prints/**,
+                  /api/v1/companies/{companyId}/printer-print-details,
+                  /api/v1/companies/{companyId}/shifts/**,
+                  /api/v1/companies/{companyId}/profile/**,
+                  /api/v1/companies/{companyId}/profit-report-periods/**,
+                  /api/v1/companies/{companyId}/branches,
+                  /api/v1/companies/{companyId}/branches/{branchId},
+                  /api/v1/companies/{companyId}/branches/{branchId}/default-catalogs,
+                  /api/v1/companies/{companyId}/branches/{branchId}/shift-assignments,
+                  /api/v1/companies/{companyId}/branches/{branchId}/shift-schedules/**,
+                  /api/v1/companies/{companyId}/branches/{branchId}/inventory/**,
+                  /api/v1/companies/{companyId}/branches/{branchId}/expenses/**
             - id: punvent-api
               uri: ${PUNVENT_SERVICE_URL:http://localhost:3031}
               predicates:
